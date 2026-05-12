@@ -1,0 +1,7 @@
+{
+  "port": 3000,
+  "code_ttl_minutes": 30,
+  "heartbeat_interval_seconds": 25,
+  "heartbeat_timeout_seconds": 10,
+  "ps_restart_delay_seconds": 2
+}

@@ -1,0 +1,23 @@
+{
+  "name": "gcontroller",
+  "version": "1.0.0",
+  "description": "WiFi Phone-to-PC Controller — zero-install remote via WebSocket + room code pairing",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "start:prod": "set NODE_ENV=production&& node server.js",
+    "deploy:pm2": "npx pm2 start ecosystem.config.cjs --env production && npx pm2 save",
+    "deploy:service": "powershell -ExecutionPolicy Bypass -File deploy.ps1",
+    "health": "node -e \"const p=process.env.PORT||3000;require('http').get('http://localhost:'+p+'/healthz',r=>{r.pipe(process.stdout);}).on('error',e=>{console.error(e.message);process.exit(1);});\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.19.0"
+  }
+}

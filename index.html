@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>GController</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #0d0d0d;
+      --surface: #181818;
+      --raised:  #222;
+      --border:  #2a2a2a;
+      --accent:  #3b82f6;
+      --danger:  #ef4444;
+      --green:   #22c55e;
+      --yellow:  #eab308;
+      --text:    #e5e5e5;
+      --muted:   #555;
+      --tab-h:   52px;
+    }
+
+    html, body {
+      height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none;
+    }
+
+    body { display: flex; flex-direction: column; height: 100dvh; }
+
+    /* ── HEADER ── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      flex-shrink: 0; height: 42px;
+    }
+    header h1 { font-size: 13px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
+    #status { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+    #status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background .3s; }
+    #status-dot.on { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    #status-dot.err { background: var(--danger); }
+
+    /* ── CONNECT PANEL ── */
+    #connect-panel {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px; padding: 32px 24px;
+    }
+    #connect-panel h2 { font-size: 22px; font-weight: 700; }
+    #connect-panel p  { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.7; }
+    #code-input {
+      width: 220px; padding: 16px;
+      background: var(--surface); border: 2px solid var(--border); border-radius: 14px;
+      color: var(--text); font-size: 28px; font-weight: 700; letter-spacing: 10px;
+      text-align: center; outline: none; touch-action: auto;
+    }
+    #code-input:focus { border-color: var(--accent); }
+    #error-msg { font-size: 13px; color: var(--danger); min-height: 18px; }
+    #connect-btn {
+      width: 220px; padding: 15px;
+      background: var(--accent); border: none; border-radius: 14px;
+      color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
+      letter-spacing: .5px;
+    }
+    #connect-btn:disabled { opacity: .4; }
+
+    /* ── APP ── */
+    #app { flex: 1; display: none; flex-direction: column; overflow: hidden; min-height: 0; }
+
+    /* ── MODE PANELS ── */
+    .mode { flex: 1; display: none; flex-direction: column; overflow: hidden; min-height: 0; }
+    .mode.active { display: flex; }
+
+    /* ── TAB BAR ── */
+    #tab-bar {
+      display: flex; height: var(--tab-h);
+      border-top: 1px solid var(--border); flex-shrink: 0; background: var(--surface);
+    }
+    .tab {
+      flex: 1; background: none; border: none;
+      color: var(--muted); font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      cursor: pointer; transition: color .15s; padding: 0;
+    }
+    .tab + .tab { border-left: 1px solid var(--border); }
+    .tab .ti { font-size: 16px; line-height: 1; }
+    .tab.active { color: var(--accent); background: rgba(59,130,246,.07); }
+
+    /* ── SHARED BUTTON STYLES ── */
+    .btn-base {
+      background: var(--raised); border: 1px solid var(--border);
+      color: var(--text); cursor: pointer; display: flex;
+      align-items: center; justify-content: center; touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-base:active { filter: brightness(1.4); }
+
+    /* ══════════════════════════════════════════
+       MODE 1 — TRACKPAD
+    ══════════════════════════════════════════ */
+    #touchpad {
+      flex: 1; background: var(--surface); position: relative; touch-action: none; min-height: 0;
+    }
+    #pad-hint {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; color: var(--muted); pointer-events: none; transition: opacity .4s;
+    }
+    #click-row { display: flex; height: 58px; flex-shrink: 0; border-top: 1px solid var(--border); }
+    .click-btn {
+      flex: 1; background: var(--surface); border: none;
+      color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; touch-action: none;
+    }
+    .click-btn:active { background: var(--raised); }
+    .click-btn + .click-btn { border-left: 1px solid var(--border); }
+
+    #sens-row {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 12px; flex-shrink: 0; border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--muted);
+    }
+    #sens-slider { flex: 1; accent-color: var(--accent); cursor: pointer; }
+    #sens-val { min-width: 28px; text-align: right; font-size: 11px; color: var(--text); }
+
+    /* ══════════════════════════════════════════
+       MODE 2 — KEYBOARD
+    ══════════════════════════════════════════ */
+    #mode-keyboard { padding: 10px; gap: 10px; }
+    #text-row { display: flex; gap: 8px; flex-shrink: 0; }
+    #text-input {
+      flex: 1; padding: 12px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 10px;
+      color: var(--text); font-size: 15px; outline: none;
+      letter-spacing: 0; text-align: left; font-weight: 400;
+      touch-action: auto;
+    }
+    #text-input:focus { border-color: var(--accent); }
+    #send-btn {
+      padding: 12px 18px; background: var(--accent);
+      border: none; border-radius: 10px;
+      color: #fff; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    #key-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; overflow-y: auto;
+    }
+    .key-btn {
+      padding: 13px 4px; background: var(--raised);
+      border: 1px solid var(--border); border-radius: 9px;
+      color: var(--text); font-size: 12px; font-weight: 600;
+      cursor: pointer; text-align: center; touch-action: none;
+    }
+    .key-btn:active { background: #2e2e2e; }
+    .key-btn.wide { grid-column: span 2; }
+
+    /* ══════════════════════════════════════════
+       MODE 3 — MEDIA
+    ══════════════════════════════════════════ */
+    #mode-media { align-items: center; justify-content: center; gap: 20px; padding: 20px; }
+    .media-row  { display: flex; gap: 14px; align-items: center; }
+    .media-btn  {
+      background: var(--raised); border: 1px solid var(--border);
+      border-radius: 50%; color: var(--text); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; touch-action: none;
+    }
+    .media-btn:active { filter: brightness(1.5); }
+    .media-btn.lg { width: 78px; height: 78px; font-size: 30px; }
+    .media-btn.md { width: 60px; height: 60px; font-size: 22px; }
+    .media-btn.sm { width: 50px; height: 50px; font-size: 18px; }
+    .media-wide {
+      padding: 12px 28px; background: var(--raised);
+      border: 1px solid var(--border); border-radius: 10px;
+      color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; touch-action: none;
+    }
+    .media-wide:active { background: #2e2e2e; color: var(--text); }
+
+    /* ══════════════════════════════════════════
+       MODE 4 — CONTROLLER (GAMEPAD)
+    ══════════════════════════════════════════ */
+    #mode-gamepad { padding: 8px 10px; gap: 8px; }
+
+    /* Landscape hint */
+    .rotate-hint {
+      display: none;
+      font-size: 11px; color: var(--muted); text-align: center; padding: 4px;
+    }
+    @media (orientation: portrait) { .rotate-hint { display: block; } }
+
+    /* Shoulder row */
+    .gp-shoulders { display: flex; gap: 7px; flex-shrink: 0; }
+    .sh-btn {
+      flex: 1; padding: 11px 4px;
+      background: #1e2233; border: 1px solid #334;
+      border-radius: 8px; color: #aac; font-size: 10px; font-weight: 800;
+      text-align: center; cursor: pointer; touch-action: none; line-height: 1.4;
+    }
+    .sh-btn span { display: block; color: var(--muted); font-size: 9px; font-weight: 500; }
+    .sh-btn:active { background: #2a3050; }
+    .sh-sep { flex: 0.3; background: none; border: none; }
+
+    /* Main area */
+    .gp-main {
+      flex: 1; display: flex; align-items: center;
+      justify-content: space-between; gap: 10px; min-height: 0;
+    }
+    .gp-left, .gp-right { display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 1; }
+    .gp-center { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+    /* System buttons (Back / Start) */
+    .sys-btn {
+      padding: 9px 14px; background: #1a1a1a;
+      border: 1px solid var(--border); border-radius: 20px;
+      color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .5px;
+      cursor: pointer; touch-action: none; white-space: nowrap;
+    }
+    .sys-btn:active { color: var(--text); background: var(--raised); }
+
+    /* Virtual joystick */
+    .joystick-base {
+      width: 130px; height: 130px; border-radius: 50%;
+      background: radial-gradient(circle, #1a1a2e 0%, #12121e 100%);
+      border: 2px solid #2a2a3e;
+      position: relative; touch-action: none; flex-shrink: 0;
+    }
+    .joystick-base::before {
+      content: ''; position: absolute; inset: 12px;
+      border-radius: 50%; border: 1px solid #222233;
+    }
+    .joystick-knob {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #5b9bff, var(--accent));
+      box-shadow: 0 0 14px rgba(59,130,246,.5);
+      position: absolute; top: 50%; left: 50%;
+      margin-top: -24px; margin-left: -24px;
+      pointer-events: none;
+    }
+
+    /* ABXY face buttons */
+    .face-grid {
+      display: grid; grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1fr; gap: 6px;
+      width: 130px; height: 130px; flex-shrink: 0;
+    }
+    .face-btn {
+      border: none; border-radius: 50%; color: #fff;
+      font-size: 12px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; touch-action: none; flex-direction: column; gap: 1px;
+    }
+    .face-btn sub { font-size: 8px; font-weight: 500; opacity: .8; }
+    .face-btn:active { filter: brightness(.75); }
+    .face-empty { background: transparent; }
+    .btn-a { background: radial-gradient(circle at 40% 35%, #34d399, #059669); box-shadow: 0 3px 8px rgba(5,150,105,.4); }
+    .btn-b { background: radial-gradient(circle at 40% 35%, #f87171, #dc2626); box-shadow: 0 3px 8px rgba(220,38,38,.4); }
+    .btn-x { background: radial-gradient(circle at 40% 35%, #60a5fa, #2563eb); box-shadow: 0 3px 8px rgba(37,99,235,.4); }
+    .btn-y { background: radial-gradient(circle at 40% 35%, #fcd34d, #d97706); box-shadow: 0 3px 8px rgba(217,119,6,.4); }
+
+    /* ══════════════════════════════════════════
+       MODE 5 — DRIVE
+    ══════════════════════════════════════════ */
+    #mode-drive { flex-direction: row; padding: 10px; gap: 12px; }
+
+    /* Left — steering wheel area */
+    #drive-left {
+      flex: 1.2; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px;
+    }
+    #steering-label { font-size: 10px; color: var(--muted); font-weight: 600; letter-spacing: 1px; }
+
+    .wheel-outer {
+      width: 170px; height: 170px; border-radius: 50%;
+      background: transparent;
+      border: 12px solid #2a2a2a;
+      position: relative; touch-action: none; flex-shrink: 0;
+      box-shadow: inset 0 0 0 2px #333, 0 4px 20px rgba(0,0,0,.6);
+    }
+    /* Spokes */
+    .wheel-outer::before, .wheel-outer::after {
+      content: ''; position: absolute; background: #2a2a2a; border-radius: 3px;
+    }
+    .wheel-outer::before { width: 8px; height: 50px; top: 50%; left: 50%; transform: translate(-50%, -100%) translateY(-4px); }
+    .wheel-outer::after  { width: 50px; height: 8px; top: 50%; left: 50%; transform: translate(-100%, -50%) translateX(-4px); }
+    .wheel-spoke-r {
+      position: absolute; background: #2a2a2a; border-radius: 3px;
+      width: 50px; height: 8px; top: 50%; left: 50%;
+      transform: translate(4px, -50%);
+    }
+    .wheel-center {
+      position: absolute; width: 36px; height: 36px; border-radius: 50%;
+      background: #222; border: 2px solid #333;
+      top: 50%; left: 50%; transform: translate(-50%,-50%);
+    }
+    /* Top dot (rotation indicator) */
+    .wheel-dot {
+      position: absolute; top: -20px; left: 50%;
+      transform: translateX(-50%);
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent);
+    }
+
+    #steer-range {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 10px; color: var(--muted);
+    }
+    #steer-bar {
+      width: 120px; height: 6px; background: #222;
+      border-radius: 3px; position: relative; overflow: visible;
+    }
+    #steer-indicator {
+      position: absolute; width: 12px; height: 12px;
+      background: var(--accent); border-radius: 50%;
+      top: -3px; left: 50%; transform: translateX(-50%);
+      transition: left .05s;
+    }
+
+    /* Right — pedals + buttons */
+    #drive-right {
+      flex: 1; display: flex; flex-direction: column;
+      gap: 8px; justify-content: center;
+    }
+    .pedal {
+      flex: 1; border-radius: 12px; border: none;
+      font-size: 14px; font-weight: 800; color: #fff;
+      cursor: pointer; touch-action: none; letter-spacing: 1px;
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 3px;
+    }
+    .pedal sub { font-size: 9px; font-weight: 500; opacity: .7; }
+    .pedal:active { filter: brightness(.75); }
+    .pedal-gas   { background: linear-gradient(160deg, #16a34a, #15803d); box-shadow: 0 4px 14px rgba(22,163,74,.3); }
+    .pedal-brake { background: linear-gradient(160deg, #dc2626, #b91c1c); box-shadow: 0 4px 14px rgba(220,38,38,.3); }
+
+    .drive-btns { display: flex; gap: 8px; flex-shrink: 0; }
+    .drive-btn {
+      flex: 1; padding: 11px 8px;
+      background: var(--raised); border: 1px solid var(--border);
+      border-radius: 10px; color: var(--text);
+      font-size: 11px; font-weight: 700; text-align: center;
+      cursor: pointer; touch-action: none;
+    }
+    .drive-btn:active { background: #2e2e2e; }
+
+    /* Drive mode toggle (Wheel / Pad) */
+    #drive-toggle { display: flex; gap: 6px; flex-shrink: 0; }
+    .dtgl {
+      flex: 1; padding: 8px; background: var(--raised);
+      border: 1px solid var(--border); border-radius: 8px;
+      color: var(--muted); font-size: 11px; font-weight: 700;
+      letter-spacing: .5px; cursor: pointer; text-align: center;
+      transition: color .15s, background .15s;
+    }
+    .dtgl.active { background: rgba(59,130,246,.15); border-color: var(--accent); color: var(--accent); }
+
+    #steer-bind { display: flex; gap: 6px; flex-shrink: 0; }
+    .sbind {
+      flex: 1; padding: 7px; background: var(--raised);
+      border: 1px solid var(--border); border-radius: 8px;
+      color: var(--muted); font-size: 10px; font-weight: 700;
+      letter-spacing: .4px; cursor: pointer; text-align: center;
+      transition: color .15s, background .15s;
+    }
+    .sbind.active { background: rgba(34,197,94,.12); border-color: var(--green); color: var(--green); }
+
+    /* Drive D-pad */
+    #drive-dpad { display: none; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
+    #drive-dpad.visible { display: flex; }
+    .drive-cross {
+      display: grid; grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1fr; gap: 6px;
+      width: 140px; height: 140px;
+    }
+    .dcross-btn {
+      background: var(--raised); border: 1px solid var(--border);
+      border-radius: 9px; color: var(--text); font-size: 22px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; touch-action: none;
+    }
+    .dcross-btn:active { background: #2e2e2e; }
+    .dcross-empty { background: transparent; border: none; }
+    .dcross-center { background: #1e1e1e; border: 1px solid var(--border); border-radius: 50%; }
+
+    /* Wheel visible/hidden */
+    #drive-wheel-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 1; justify-content: center; }
+    #drive-wheel-wrap.hidden { display: none; }
+
+    /* ══════════════════════════════════════════
+       GYRO STEERING
+    ══════════════════════════════════════════ */
+    #drive-gyro-wrap {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 16px; flex: 1; justify-content: center;
+    }
+    #drive-gyro-wrap.hidden { display: none; }
+
+    /* bubble-level track */
+    #gyro-track {
+      width: 88%; height: 28px; position: relative;
+      background: #0d0d0d; border-radius: 14px;
+      border: 1.5px solid #2a2a3e; overflow: hidden;
+    }
+    #gyro-track::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(to right,
+        #7f1d1d 0%, #dc2626 14%,
+        #052e16 38%, #16a34a 46%, #16a34a 54%, #052e16 62%,
+        #dc2626 86%, #7f1d1d 100%);
+      opacity: 0.45;
+    }
+    /* center tick */
+    #gyro-track::after {
+      content: ''; position: absolute; top: 5px; bottom: 5px;
+      left: 50%; width: 2px; transform: translateX(-50%);
+      background: rgba(255,255,255,.18); border-radius: 1px;
+    }
+    #gyro-bubble {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #93c5fd, #2563eb);
+      box-shadow: 0 0 14px rgba(59,130,246,.8), 0 0 4px rgba(59,130,246,.4);
+      position: absolute; top: 3px; left: 50%;
+      transform: translateX(-50%);
+      will-change: left;
+      pointer-events: none;
+    }
+    #gyro-tilt-labels {
+      display: flex; justify-content: space-between; width: 88%;
+      font-size: 9px; color: var(--muted); font-weight: 700;
+      letter-spacing: .5px; text-transform: uppercase; margin-top: -8px;
+    }
+    #gyro-angle-display {
+      font-size: 42px; font-weight: 800; letter-spacing: -2px;
+      font-variant-numeric: tabular-nums;
+      min-width: 120px; text-align: center;
+      transition: color .1s;
+    }
+    .gad-L { color: #f87171; }
+    .gad-R { color: #60a5fa; }
+    .gad-C { color: var(--green); }
+    #gyro-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .gyro-btn {
+      padding: 9px 20px; border-radius: 20px; font-size: 11px;
+      font-weight: 700; cursor: pointer; touch-action: manipulation;
+      letter-spacing: .4px; border: 1px solid var(--border);
+    }
+    #gyro-cal-btn { background: var(--raised); color: var(--text); }
+    #gyro-cal-btn:active { filter: brightness(1.5); }
+    #gyro-perm-btn {
+      background: rgba(59,130,246,.15); border-color: var(--accent); color: var(--accent);
+    }
+    #gyro-sens-row {
+      display: flex; align-items: center; gap: 8px; width: 88%;
+      font-size: 10px; color: var(--muted);
+    }
+    #gyro-sens-slider { flex: 1; accent-color: var(--accent); cursor: pointer; touch-action: auto; }
+    #gyro-sens-val { min-width: 30px; text-align: right; font-size: 10px; color: var(--text); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>GController</h1>
+  <div id="status">
+    <div id="status-dot"></div>
+    <span id="status-label">Disconnected</span>
+  </div>
+</header>
+
+<!-- ── CONNECT PANEL ── -->
+<div id="connect-panel">
+  <h2>Enter Room Code</h2>
+  <p>Run <code>node server.js</code> on your PC.<br>The 6-digit code appears in the terminal.</p>
+  <input id="code-input" type="text" placeholder="······" inputmode="numeric" maxlength="6" autocomplete="off">
+  <div id="error-msg"></div>
+  <button id="connect-btn" onclick="connect()">Connect</button>
+</div>
+
+<!-- ── APP ── -->
+<div id="app">
+
+  <!-- ─── PAD ─── -->
+  <div id="mode-trackpad" class="mode active">
+    <div id="touchpad">
+      <div id="pad-hint">Slide to move &nbsp;·&nbsp; 2-finger scroll</div>
+    </div>
+    <div id="sens-row">
+      <span>Sensitivity</span>
+      <input type="range" id="sens-slider" min="0.5" max="6" step="0.1" touch-action="auto">
+      <span id="sens-val"></span>
+    </div>
+    <div id="click-row">
+      <button class="click-btn" id="left-btn">Left Click</button>
+      <button class="click-btn" id="right-btn">Right Click</button>
+    </div>
+  </div>
+
+  <!-- ─── KEYS ─── -->
+  <div id="mode-keyboard" class="mode">
+    <div id="text-row">
+      <input id="text-input" type="text" placeholder="Type and send…"
+        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <button id="send-btn" onclick="sendText()">Send</button>
+    </div>
+    <div id="key-grid"><!-- built by JS --></div>
+  </div>
+
+  <!-- ─── MEDIA ─── -->
+  <div id="mode-media" class="mode">
+    <div class="media-row">
+      <button class="media-btn md" data-key="PREV">&#x23EE;</button>
+      <button class="media-btn lg" data-key="PLAY">&#x23EF;</button>
+      <button class="media-btn md" data-key="NEXT">&#x23ED;</button>
+    </div>
+    <div class="media-row">
+      <button class="media-btn sm" data-key="VOLDN">&#x1F50D;&#8722;</button>
+      <button class="media-btn sm" data-key="MUTE">&#x1F507;</button>
+      <button class="media-btn sm" data-key="VOLUP">&#x1F50A;</button>
+    </div>
+    <button class="media-wide" data-key="F11">⛶ Full Screen</button>
+    <button class="media-wide" data-key="F5">&#x21BA; Refresh</button>
+  </div>
+
+  <!-- ─── CONTROLLER ─── -->
+  <div id="mode-gamepad" class="mode">
+    <div class="rotate-hint">&#x21BB; Landscape recommended</div>
+
+    <!-- Shoulder buttons -->
+    <div class="gp-shoulders">
+      <button class="sh-btn gp-btn" data-key="CTRL">LT<span>Ctrl</span></button>
+      <button class="sh-btn gp-btn" data-key="Q">LB<span>Q</span></button>
+      <div class="sh-sep"></div>
+      <button class="sh-btn gp-btn" data-key="E">RB<span>E</span></button>
+      <button class="sh-btn gp-btn" data-key="SHIFT">RT<span>Shift</span></button>
+    </div>
+
+    <!-- Main pad -->
+    <div class="gp-main">
+
+      <!-- Left: ABXY -->
+      <div class="gp-left">
+        <div class="face-grid">
+          <div class="face-empty"></div>
+          <button class="face-btn btn-y gp-btn" data-key="F">Y<sub>F</sub></button>
+          <div class="face-empty"></div>
+
+          <button class="face-btn btn-x gp-btn" data-key="R">X<sub>R</sub></button>
+          <div class="face-empty"></div>
+          <button class="face-btn btn-b gp-btn" data-key="G">B<sub>G</sub></button>
+
+          <div class="face-empty"></div>
+          <button class="face-btn btn-a gp-btn" data-key="SPACE">A<sub>Spc</sub></button>
+          <div class="face-empty"></div>
+        </div>
+      </div>
+
+      <!-- Center -->
+      <div class="gp-center">
+        <button class="sys-btn gp-btn" data-key="TAB">Back</button>
+        <button class="sys-btn gp-btn" data-key="ESC">Start</button>
+      </div>
+
+      <!-- Right: joystick (WASD) -->
+      <div class="gp-right">
+        <div class="joystick-base" id="left-stick">
+          <div class="joystick-knob" id="left-knob"></div>
+        </div>
+      </div>
+
+    </div>
+  </div><!-- mode-gamepad -->
+
+  <!-- ─── DRIVE ─── -->
+  <div id="mode-drive" class="mode">
+
+    <!-- Steering / D-pad (left side) -->
+    <div id="drive-left">
+      <!-- Toggle -->
+      <div id="drive-toggle">
+        <button class="dtgl active" id="dtgl-wheel" onclick="setDriveMode('wheel')">&#x29B5; Wheel</button>
+        <button class="dtgl"        id="dtgl-gyro"  onclick="setDriveMode('gyro')">&#x2316; Gyro</button>
+        <button class="dtgl"        id="dtgl-pad"   onclick="setDriveMode('pad')">&#x2B1E; Pad</button>
+      </div>
+
+      <div id="steer-bind">
+        <button class="sbind active" id="sbind-arrows" onclick="setSteerBinding('arrows')">Steer: Arrows</button>
+        <button class="sbind" id="sbind-wasd" onclick="setSteerBinding('wasd')">Steer: A / D</button>
+      </div>
+
+      <!-- Steering wheel -->
+      <div id="drive-wheel-wrap">
+        <div id="steering-wheel" class="wheel-outer">
+          <div class="wheel-spoke-r"></div>
+          <div class="wheel-center"></div>
+          <div class="wheel-dot"></div>
+        </div>
+        <div id="steer-range">
+          L
+          <div id="steer-bar"><div id="steer-indicator"></div></div>
+          R
+        </div>
+      </div>
+
+      <!-- Gyro steering (hidden by default) -->
+      <div id="drive-gyro-wrap" class="hidden">
+        <div id="gyro-track"><div id="gyro-bubble"></div></div>
+        <div id="gyro-tilt-labels"><span>&#x25C4; L</span><span>CENTER</span><span>R &#x25BA;</span></div>
+        <div id="gyro-angle-display" class="gad-C">0.0&#xB0;</div>
+        <div id="gyro-sens-row">
+          <span>Sensitivity</span>
+          <input type="range" id="gyro-sens-slider" min="8" max="45" step="1" value="25" touch-action="auto">
+          <span id="gyro-sens-val">25&#xB0;</span>
+        </div>
+        <div id="gyro-btns">
+          <button class="gyro-btn" id="gyro-cal-btn" onclick="calibrateGyro()">&#x2299; Recalibrate</button>
+          <button class="gyro-btn" id="gyro-perm-btn" onclick="requestGyroPermission()" style="display:none">&#x1F4F1; Enable Gyro</button>
+        </div>
+      </div>
+
+      <!-- D-pad (hidden by default) -->
+      <div id="drive-dpad">
+        <div class="drive-cross">
+          <div class="dcross-empty"></div>
+          <button class="dcross-btn gp-btn" data-key="UP">&#x2191;</button>
+          <div class="dcross-empty"></div>
+
+          <button class="dcross-btn gp-btn" data-key="LEFT">&#x2190;</button>
+          <div class="dcross-center"></div>
+          <button class="dcross-btn gp-btn" data-key="RIGHT">&#x2192;</button>
+
+          <div class="dcross-empty"></div>
+          <button class="dcross-btn gp-btn" data-key="DOWN">&#x2193;</button>
+          <div class="dcross-empty"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pedals + action buttons -->
+    <div id="drive-right">
+      <button class="pedal pedal-gas gp-btn" data-key="UP">GAS<sub>↑</sub></button>
+      <button class="pedal pedal-brake gp-btn" data-key="DOWN">BRAKE<sub>↓</sub></button>
+      <div class="drive-btns">
+        <button class="drive-btn gp-btn" data-key="SPACE">Hbrk<br><sub>Space</sub></button>
+        <button class="drive-btn gp-btn" data-key="SHIFT">Boost<br><sub>Shift</sub></button>
+        <button class="drive-btn gp-btn" data-key="R">Horn<br><sub>R</sub></button>
+      </div>
+    </div>
+
+  </div><!-- mode-drive -->
+
+  <!-- ─── TAB BAR ─── -->
+  <nav id="tab-bar">
+    <button class="tab active" data-mode="trackpad"><span class="ti">&#x25A1;</span>Pad</button>
+    <button class="tab" data-mode="keyboard"><span class="ti">&#x2328;</span>Keys</button>
+    <button class="tab" data-mode="media"><span class="ti">&#x23EF;</span>Media</button>
+    <button class="tab" data-mode="gamepad"><span class="ti">&#x25CE;</span>Ctrl</button>
+    <button class="tab" data-mode="drive"><span class="ti">&#x29B5;</span>Drive</button>
+  </nav>
+
+</div><!-- #app -->
+
+<script>
+// ── STATE ──────────────────────────────────────────────────────────────────────
+let ws = null, authorized = false;
+let lastX = 0, lastY = 0, pendingMove = null;
+let pendingScroll = 0;
+let scrollFlushScheduled = false;
+let steerBinding = "arrows";
+const heldKeys = new Set();
+
+// Gyro state
+let gyroActive        = false;
+let gyroCalibration   = 0;     // gamma offset (degrees)
+let gyroPermGranted   = false;
+let gyroListenerAdded = false;
+let lastRawGamma      = 0;
+let steerExtAngle     = null;  // null = wheel/pad controls; number = gyro overrides
+
+function holdKey(key) {
+  if (heldKeys.has(key)) return;
+  heldKeys.add(key);
+  send({ type: "keydown", key });
+}
+
+function releaseKey(key) {
+  if (!heldKeys.has(key)) return;
+  heldKeys.delete(key);
+  send({ type: "keyup", key });
+}
+
+function findChangedTouch(changedTouches, id) {
+  for (let i = 0; i < changedTouches.length; i++) {
+    if (changedTouches[i].identifier === id) return changedTouches[i];
+  }
+  return null;
+}
+
+// ── SENSITIVITY ───────────────────────────────────────────────────────────────
+const sensSlider = document.getElementById("sens-slider");
+const sensVal    = document.getElementById("sens-val");
+sensSlider.value = 2.5;
+sensVal.textContent = "2.5×";
+sensSlider.addEventListener("input", () => {
+  sensVal.textContent = parseFloat(sensSlider.value).toFixed(1) + "×";
+});
+
+// ── KEY GRID ───────────────────────────────────────────────────────────────────
+[
+  { l:"ESC",   t:"keypress", k:"ESC"   },
+  { l:"Tab",   t:"keypress", k:"TAB"   },
+  { l:"Back",  t:"keypress", k:"BACK"  },
+  { l:"Del",   t:"keypress", k:"DEL"   },
+  { l:"↑",     t:"keypress", k:"UP"    },
+  { l:"↓",     t:"keypress", k:"DOWN"  },
+  { l:"←",     t:"keypress", k:"LEFT"  },
+  { l:"→",     t:"keypress", k:"RIGHT" },
+  { l:"Home",  t:"keypress", k:"HOME"  },
+  { l:"End",   t:"keypress", k:"END"   },
+  { l:"PgUp",  t:"keypress", k:"PGUP"  },
+  { l:"PgDn",  t:"keypress", k:"PGDN"  },
+  { l:"⌃C",    t:"keyboard", k:"^c"    },
+  { l:"⌃V",    t:"keyboard", k:"^v"    },
+  { l:"⌃Z",    t:"keyboard", k:"^z"    },
+  { l:"⌃A",    t:"keyboard", k:"^a"    },
+  { l:"F5",    t:"keypress", k:"F5"    },
+  { l:"F11",   t:"keypress", k:"F11"   },
+  { l:"Enter", t:"keypress", k:"ENTER", wide:true },
+  { l:"Space", t:"keypress", k:"SPACE", wide:true },
+].forEach(d => {
+  const b = document.createElement("button");
+  b.className = "key-btn" + (d.wide ? " wide" : "");
+  b.textContent = d.l; b.dataset.type = d.t; b.dataset.key = d.k;
+  document.getElementById("key-grid").appendChild(b);
+});
+
+document.getElementById("key-grid").addEventListener("touchstart", e => {
+  e.preventDefault();
+  if (!authorized) return;
+  const b = e.target.closest(".key-btn");
+  if (b) send({ type: b.dataset.type, key: b.dataset.key });
+}, { passive: false });
+
+// ── MEDIA ─────────────────────────────────────────────────────────────────────
+document.querySelectorAll(".media-btn, .media-wide").forEach(b => {
+  b.addEventListener("touchstart", e => {
+    e.preventDefault();
+    if (authorized) send({ type: "keypress", key: b.dataset.key });
+  }, { passive: false });
+});
+
+// ── GAMEPAD + DRIVE BUTTONS (gp-btn = keydown/keyup) ──────────────────────────
+document.querySelectorAll(".gp-btn").forEach(btn => {
+  const key = btn.dataset.key;
+  if (!key) return;
+  btn.addEventListener("touchstart", e => {
+    e.preventDefault();
+    if (!authorized) return;
+    holdKey(key);
+  }, { passive: false });
+  const up = e => {
+    e.preventDefault();
+    releaseKey(key);
+  };
+  btn.addEventListener("touchend",    up, { passive: false });
+  btn.addEventListener("touchcancel", up, { passive: false });
+});
+
+// ── VIRTUAL JOYSTICK (left stick → WASD) ──────────────────────────────────────
+(function() {
+  const base  = document.getElementById("left-stick");
+  const knob  = document.getElementById("left-knob");
+  const R     = 65;   // base radius
+  const KR    = 24;   // knob radius
+  const DEAD  = 0.18; // dead zone fraction
+  let tid     = null;
+  let ctr     = { x: 0, y: 0 };
+  let curKeys = new Set();
+
+  function stickKeys(keys) {
+    curKeys.forEach(k => { if (!keys.has(k) && authorized) releaseKey(k); });
+    keys.forEach(k  => { if (!curKeys.has(k) && authorized) holdKey(k); });
+    curKeys = new Set(keys);
+  }
+
+  function update(tx, ty) {
+    let dx = tx - ctr.x, dy = ty - ctr.y;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, R);
+    if (dist > 0) { dx = dx/dist * clamped; dy = dy/dist * clamped; }
+    knob.style.transform = `translate(${dx}px,${dy}px)`;
+
+    const mag = clamped / R;
+    if (mag < DEAD) { stickKeys(new Set()); return; }
+
+    const deg = ((Math.atan2(dy, dx) * 180/Math.PI) + 360) % 360;
+    const keys = new Set();
+    if (deg >  337.5 || deg <=  22.5) keys.add("D");
+    else if (deg <=  67.5) { keys.add("D"); keys.add("W"); }
+    else if (deg <= 112.5) keys.add("W");
+    else if (deg <= 157.5) { keys.add("W"); keys.add("A"); }
+    else if (deg <= 202.5) keys.add("A");
+    else if (deg <= 247.5) { keys.add("A"); keys.add("S"); }
+    else if (deg <= 292.5) keys.add("S");
+    else                   { keys.add("S"); keys.add("D"); }
+    stickKeys(keys);
+  }
+
+  function release() {
+    tid = null;
+    knob.style.transition = "transform .12s";
+    knob.style.transform  = "translate(0,0)";
+    setTimeout(() => knob.style.transition = "", 130);
+    stickKeys(new Set());
+  }
+
+  base.addEventListener("touchstart", e => {
+    e.preventDefault();
+    if (tid !== null) return;
+    const t   = e.changedTouches[0];
+    tid       = t.identifier;
+    const rc  = base.getBoundingClientRect();
+    ctr       = { x: rc.left + rc.width/2, y: rc.top + rc.height/2 };
+    update(t.clientX, t.clientY);
+  }, { passive: false });
+
+  base.addEventListener("touchmove", e => {
+    e.preventDefault();
+    const t = findChangedTouch(e.changedTouches, tid);
+    if (t) update(t.clientX, t.clientY);
+  }, { passive: false });
+
+  base.addEventListener("touchend", e => {
+    if (findChangedTouch(e.changedTouches, tid)) release();
+  }, { passive: false });
+  base.addEventListener("touchcancel", e => {
+    if (findChangedTouch(e.changedTouches, tid)) release();
+  }, { passive: false });
+})();
+
+// ── STEERING WHEEL ────────────────────────────────────────────────────────────
+(function() {
+  const wheel = document.getElementById("steering-wheel");
+  const ind   = document.getElementById("steer-indicator");
+  const MAX_LOCK       = 95;
+  const DEAD_NORM      = 0.08;
+  const HOLD_THRESHOLD = 0.88;
+
+  let tid             = null;
+  let angle           = 0;
+  let targetAngle     = 0;
+  let touchOffsetDeg  = 0;
+  let steerDir        = null;
+  let steerDown       = false;
+  let steerNextToggle = 0;
+  let wheelVelocity   = 0;   // for spring-damper physics
+
+  function normDeg(a) {
+    let out = a;
+    while (out > 180) out -= 360;
+    while (out < -180) out += 360;
+    return out;
+  }
+
+  function fingerDeg(t) {
+    const rc = wheel.getBoundingClientRect();
+    return Math.atan2(t.clientY - (rc.top + rc.height / 2),
+                      t.clientX - (rc.left + rc.width  / 2)) * 180 / Math.PI;
+  }
+
+  function ensureSteerUp() {
+    if (!steerDir) {
+      steerDown = false;
+      return;
+    }
+    if (steerDown && authorized) releaseKey(steerDir);
+    steerDown = false;
+  }
+
+  function setSteerDirection(nextDir) {
+    if (nextDir === steerDir) return;
+    ensureSteerUp();
+    steerDir = nextDir;
+    steerNextToggle = 0;
+  }
+
+  function updateSteerOutput(nowMs) {
+    const n = Math.max(-1, Math.min(1, angle / MAX_LOCK));
+    const absN = Math.abs(n);
+    if (absN <= DEAD_NORM) {
+      setSteerDirection(null);
+      return;
+    }
+
+    const dir = n > 0 ? getSteerRightKey() : getSteerLeftKey();
+    setSteerDirection(dir);
+    if (!steerDir) return;
+
+    const intensity = Math.min(1, (absN - DEAD_NORM) / (1 - DEAD_NORM));
+    if (intensity >= HOLD_THRESHOLD) {
+      if ((!steerDown || !heldKeys.has(steerDir)) && authorized) {
+        holdKey(steerDir);
+        steerDown = true;
+      }
+      return;
+    }
+
+    const period = 190 - (intensity * 120);
+    const downMs = 14 + (intensity * 74);
+    if (nowMs < steerNextToggle) return;
+
+    if (!steerDown) {
+      if (authorized) holdKey(steerDir);
+      steerDown = true;
+      steerNextToggle = nowMs + downMs;
+    } else {
+      if (authorized) releaseKey(steerDir);
+      steerDown = false;
+      steerNextToggle = nowMs + Math.max(20, period - downMs);
+    }
+  }
+
+  function render() {
+    wheel.style.transform = `rotate(${angle}deg)`;
+    ind.style.left = (50 + (angle / MAX_LOCK) * 50) + "%";
+  }
+
+  function tick() {
+    const touching = tid !== null;
+
+    if (steerExtAngle !== null) {
+      // ── GYRO: external angle fed in by onGyro() ──
+      // Direct assignment — no spring needed, gyro IS the physics
+      angle = steerExtAngle;
+      wheelVelocity = 0;
+    } else if (touching) {
+      // ── TOUCH DRAG: tight follow with slight smoothing ──
+      const delta = targetAngle - angle;
+      wheelVelocity = delta * 0.45;
+      angle += wheelVelocity;
+    } else {
+      // ── RELEASE: spring-damper return to centre ──
+      // spring force pulls toward 0; damping bleeds velocity
+      // tuned for slight overshoot then settle (like a real column)
+      wheelVelocity += (-angle * 0.09) + (-wheelVelocity * 0.68);
+      angle += wheelVelocity;
+      if (Math.abs(angle) < 0.15 && Math.abs(wheelVelocity) < 0.04) {
+        angle = 0;
+        wheelVelocity = 0;
+      }
+    }
+
+    render();
+    updateSteerOutput(performance.now());
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  wheel.addEventListener("touchstart", e => {
+    e.preventDefault();
+    if (tid !== null) return;
+    const t     = e.changedTouches[0];
+    tid         = t.identifier;
+    touchOffsetDeg = normDeg(fingerDeg(t) - angle);
+  }, { passive: false });
+
+  wheel.addEventListener("touchmove", e => {
+    e.preventDefault();
+    const t = findChangedTouch(e.changedTouches, tid);
+    if (!t) return;
+    const absolute = normDeg(fingerDeg(t) - touchOffsetDeg);
+    targetAngle = Math.max(-MAX_LOCK, Math.min(MAX_LOCK, absolute));
+  }, { passive: false });
+
+  const releaseWheel = e => {
+    if (!findChangedTouch(e.changedTouches, tid)) return;
+    tid = null;
+    targetAngle = 0;
+    setSteerDirection(null);
+  };
+  wheel.addEventListener("touchend",    releaseWheel, { passive: false });
+  wheel.addEventListener("touchcancel", releaseWheel, { passive: false });
+})();
+
+// ── TRACKPAD ──────────────────────────────────────────────────────────────────
+const pad = document.getElementById("touchpad");
+pad.addEventListener("touchstart", e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  lastX = t.clientX; lastY = t.clientY;
+  document.getElementById("pad-hint").style.opacity = "0";
+}, { passive: false });
+
+pad.addEventListener("touchmove", e => {
+  e.preventDefault();
+  if (!authorized) return;
+  if (e.touches.length === 2) {
+    const t = e.touches[0];
+    const dy = t.clientY - lastY;
+    lastY = t.clientY;
+    if (Math.abs(dy) > 2) {
+      pendingScroll += Math.round(dy / 18);
+      if (pendingScroll !== 0 && !scrollFlushScheduled) {
+        scrollFlushScheduled = true;
+        requestAnimationFrame(flushScroll);
+      }
+    }
+    return;
+  }
+  const t = e.touches[0];
+  const sens = parseFloat(sensSlider.value);
+  const dx = (t.clientX - lastX) * sens;
+  const dy = (t.clientY - lastY) * sens;
+  lastX = t.clientX; lastY = t.clientY;
+  if (pendingMove) { pendingMove.dx += dx; pendingMove.dy += dy; }
+  else { pendingMove = { dx, dy }; requestAnimationFrame(flushMove); }
+}, { passive: false });
+
+function flushMove() {
+  if (pendingMove) { send({ type:"move", dx:Math.round(pendingMove.dx), dy:Math.round(pendingMove.dy) }); pendingMove = null; }
+}
+
+function flushScroll() {
+  scrollFlushScheduled = false;
+  if (!pendingScroll) return;
+  send({ type:"scroll", dy: pendingScroll });
+  pendingScroll = 0;
+}
+
+document.getElementById("left-btn").addEventListener("touchstart",  e => { e.preventDefault(); if (authorized) send({ type:"click", button:"left"  }); }, { passive:false });
+document.getElementById("right-btn").addEventListener("touchstart", e => { e.preventDefault(); if (authorized) send({ type:"click", button:"right" }); }, { passive:false });
+
+
+// ── KEYBOARD TEXT ─────────────────────────────────────────────────────────────
+function sendText() {
+  const inp = document.getElementById("text-input");
+  if (!authorized || !inp.value) return;
+  send({ type: "keyboard", key: inp.value }); inp.value = "";
+}
+document.getElementById("text-input").addEventListener("keydown", e => { if (e.key === "Enter") sendText(); });
+
+// ── TABS ──────────────────────────────────────────────────────────────────────
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    const m = tab.dataset.mode;
+    document.querySelectorAll(".tab").forEach(t  => t.classList.toggle("active", t === tab));
+    document.querySelectorAll(".mode").forEach(s  => s.classList.toggle("active", s.id === "mode-" + m));
+    releaseAllKeys();
+  });
+});
+
+// ── CONNECTION ────────────────────────────────────────────────────────────────
+function connect() {
+  const code = document.getElementById("code-input").value.trim();
+  setError("");
+  if (!code) { setError("Enter the room code."); return; }
+  setStatus("\u2026", "Connecting\u2026");
+  document.getElementById("connect-btn").disabled = true;
+
+  // Auto-detect ws / wss (needed when hosted on HTTPS)
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${window.location.host}`);
+
+  // Relay protocol: identify as controller with room code
+  ws.onopen = () => ws.send(JSON.stringify({ role: "controller", code }));
+
+  ws.onmessage = e => {
+    let d; try { d = JSON.parse(e.data); } catch { return; }
+    if (d.type === "joined") {
+      authorized = true;
+      document.getElementById("connect-panel").style.display = "none";
+      document.getElementById("app").style.display = "flex";
+      setStatus("on", "Connected");
+    }
+    if (d.type === "error") {
+      setError(d.msg);
+      setStatus("err", "Error");
+      document.getElementById("connect-btn").disabled = false;
+    }
+    if (d.type === "host_disconnected") {
+      setError("PC disconnected \u2014 re-run agent.js and reconnect.");
+    }
+  };
+  ws.onclose = () => {
+    releaseAllKeys(); authorized = false;
+    document.getElementById("app").style.display = "none";
+    document.getElementById("connect-panel").style.display = "flex";
+    document.getElementById("connect-btn").disabled = false;
+    setStatus("", "Disconnected");
+  };
+  ws.onerror = () => {
+    setError("Could not reach server.");
+    setStatus("err", "Error");
+    document.getElementById("connect-btn").disabled = false;
+  };
+}
+
+function releaseAllKeys() {
+  [...heldKeys].forEach(k => send({ type:"keyup", key:k }));
+  heldKeys.clear();
+}
+
+// ── DRIVE MODE TOGGLE (Wheel / Pad) ──────────────────────────────────────────
+function setDriveMode(mode) {
+  const isWheel = mode === 'wheel';
+  const isGyro  = mode === 'gyro';
+  const isPad   = mode === 'pad';
+
+  document.getElementById('drive-wheel-wrap').classList.toggle('hidden', !isWheel);
+  document.getElementById('drive-gyro-wrap').classList.toggle('hidden',  !isGyro);
+  document.getElementById('drive-dpad').classList.toggle('visible',       isPad);
+  document.getElementById('dtgl-wheel').classList.toggle('active', isWheel);
+  document.getElementById('dtgl-gyro').classList.toggle('active',  isGyro);
+  document.getElementById('dtgl-pad').classList.toggle('active',   isPad);
+
+  // Gyro on/off
+  gyroActive    = isGyro;
+  steerExtAngle = isGyro ? (steerExtAngle ?? 0) : null;
+
+  if (isGyro) {
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function' &&
+        !gyroPermGranted) {
+      // iOS 13+ — must ask permission from a user gesture
+      document.getElementById('gyro-perm-btn').style.display = '';
+    } else {
+      initGyroListener();
+    }
+  } else {
+    document.getElementById('gyro-perm-btn').style.display = 'none';
+  }
+
+  releaseSteerKeys();
+}
+
+function getSteerLeftKey() {
+  return steerBinding === "wasd" ? "A" : "LEFT";
+}
+
+function getSteerRightKey() {
+  return steerBinding === "wasd" ? "D" : "RIGHT";
+}
+
+function releaseSteerKeys() {
+  ["LEFT", "RIGHT", "A", "D"].forEach(k => releaseKey(k));
+}
+
+function setSteerBinding(mode) {
+  steerBinding = mode === "wasd" ? "wasd" : "arrows";
+  document.getElementById("sbind-arrows").classList.toggle("active", steerBinding === "arrows");
+  document.getElementById("sbind-wasd").classList.toggle("active", steerBinding === "wasd");
+  releaseSteerKeys();
+}
+
+function send(d) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(d)); }
+function setStatus(cls, lbl) {
+  document.getElementById("status-dot").className = cls;
+  document.getElementById("status-label").textContent = lbl;
+}
+function setError(m) { document.getElementById("error-msg").textContent = m; }
+
+// ── GYRO STEERING ─────────────────────────────────────────────────────────────
+const _gyroSensSlider = document.getElementById('gyro-sens-slider');
+const _gyroSensVal    = document.getElementById('gyro-sens-val');
+_gyroSensSlider.addEventListener('input', () => {
+  _gyroSensVal.textContent = _gyroSensSlider.value + '\xB0';
+});
+
+function initGyroListener() {
+  if (gyroListenerAdded) return;
+  gyroListenerAdded = true;
+  window.addEventListener('deviceorientation', onGyro);
+}
+
+function requestGyroPermission() {
+  if (typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then(state => {
+      if (state === 'granted') {
+        gyroPermGranted = true;
+        document.getElementById('gyro-perm-btn').style.display = 'none';
+        initGyroListener();
+      }
+    }).catch(() => {});
+  } else {
+    initGyroListener();
+  }
+}
+
+function calibrateGyro() {
+  gyroCalibration = lastRawGamma;
+  const btn = document.getElementById('gyro-cal-btn');
+  btn.textContent = '\u2713 Calibrated!';
+  setTimeout(() => { btn.textContent = '\u2299 Recalibrate'; }, 1500);
+}
+
+function onGyro(e) {
+  if (!gyroActive) return;
+  lastRawGamma = e.gamma ?? 0;
+
+  const range = parseFloat(_gyroSensSlider.value);            // degrees for full lock
+  const tilt  = Math.max(-range, Math.min(range, lastRawGamma - gyroCalibration));
+  const norm  = tilt / range;                                 // [-1 … 1]
+  const STEER_MAX = 95;                                       // must match IIFE MAX_LOCK
+
+  // Feed angle into the IIFE via the shared global
+  steerExtAngle = norm * STEER_MAX;
+
+  // Update bubble position (6% ↔ 94% of track width)
+  const pct = 50 + norm * 44;
+  document.getElementById('gyro-bubble').style.left = pct + '%';
+
+  // Update angle display
+  const display = document.getElementById('gyro-angle-display');
+  display.textContent = (tilt >= 0 ? '+' : '') + tilt.toFixed(1) + '\xB0';
+  display.className = (Math.abs(tilt) < 1.5) ? 'gad-C' : (tilt < 0 ? 'gad-L' : 'gad-R');
+}
+</script>
+</body>
+</html>
